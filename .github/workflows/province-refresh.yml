@@ -28,13 +28,44 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gate:
+    name: Check administrator's Yazd module toggle (no EE processing)
+    if: >-
+      github.event_name != 'workflow_run' ||
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.toggle.outputs.enabled }}
+    steps:
+      - name: Read public Yazd module status (fail closed)
+        id: toggle
+        env:
+          YAZD_STATUS_URL: https://app.airsat.ir/api/yazd-module-status
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request
+          enabled=False
+          try:
+              req=urllib.request.Request(os.environ["YAZD_STATUS_URL"],headers={"Accept":"application/json","User-Agent":"AirSat-Yazd-Module-Gate/1.0"})
+              with urllib.request.urlopen(req,timeout=15) as response:
+                  payload=json.load(response)
+              enabled=payload.get("enabled") is True
+          except Exception as exc:
+              print(f"::warning::Yazd module status unavailable; provincial work disabled: {exc}")
+          with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as out:
+              out.write("enabled="+str(enabled).lower()+"\n")
+          print("Yazd industrial module: "+"enabled" if enabled else "Yazd industrial module: disabled")
+          PY
+
   yazd:
     name: Yazd scientific-cache QA / incremental publication
+    needs: gate
     if: >-
+      needs.gate.outputs.enabled == 'true' && (
       github.event_name == 'push' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
-       github.event.workflow_run.conclusion == 'success')
+       github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:

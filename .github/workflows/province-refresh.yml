@@ -53,7 +53,7 @@ jobs:
           except Exception as exc:
               print(f"::warning::Yazd module status unavailable; provincial work disabled: {exc}")
           with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as out:
-              out.write("enabled="+str(enabled).lower()+"\\n")
+              out.write("enabled="+str(enabled).lower()+"\n")
           print("Yazd industrial module: "+"enabled" if enabled else "Yazd industrial module: disabled")
           PY
 

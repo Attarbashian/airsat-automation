@@ -330,13 +330,34 @@ jobs:
             --strict-pollutants ALL \
             --no-fail
 
+      - name: Rebuild and verify lightweight runtime catalog
+        run: |
+          set -euo pipefail
+          python target/scripts/build_static_runtime_catalog.py
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root=Path("target/public/data/catalog")
+          full=json.loads((root/"layers.json").read_text(encoding="utf-8"))
+          slim=json.loads((root/"runtime.json").read_text(encoding="utf-8"))
+          source=full.get("layers",[])
+          published=slim.get("layers",[])
+          assert len(source)==len(published) and len(source)>0, "Runtime layer count mismatch"
+          assert slim.get("generated_at_utc")==full.get("generated_at_utc"), "Runtime data timestamp mismatch"
+          for original,compact in zip(source,published):
+              assert original.get("id")==compact.get("id"), "Runtime layer ordering mismatch"
+              for key,value in compact.items():
+                  assert key in original and original[key]==value, f"Runtime field drift: {original.get('id')} / {key}"
+          print(f"PASS: runtime catalog matches all {len(source)} scientific layer records")
+          PY
+
       - name: Publish health manifest and catalog normalization
         working-directory: target
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/data/health public/data/catalog/layers.json
+          git add public/data/health public/data/catalog/layers.json public/data/catalog/runtime.json
 
           if ! git diff --staged --quiet; then
             git commit -m "health: refresh AirSat data manifest"
